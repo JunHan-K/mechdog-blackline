@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MechDog 카메라 2대 실시간</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+  header { padding: 10px 16px; background: #161b22; border-bottom: 1px solid #30363d;
+           display: flex; align-items: center; gap: 12px; }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header small { color: #8b949e; font-size: 12.5px; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; padding: 14px; }
+  .cam { background: #161b22; border: 1px solid #30363d; border-radius: 10px; overflow: hidden; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #30363d;
+         flex-wrap: wrap; }
+  .bar b { font-size: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #d29922; flex: none; }
+  .dot.ok { background: #3fb950; } .dot.bad { background: #f85149; }
+  .state { font-size: 12.5px; color: #8b949e; }
+  .bar span.fill { flex: 1; }
+  input { background: #0d1117; border: 1px solid #30363d; color: #e6edf3; border-radius: 6px;
+          padding: 4px 8px; font-size: 13px; width: 130px; }
+  button { background: #21262d; border: 1px solid #30363d; color: #e6edf3; border-radius: 6px;
+           padding: 4px 10px; font-size: 13px; cursor: pointer; }
+  button:hover { background: #30363d; }
+  .view { background: #010409; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; }
+  .view img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; display: block; }
+  .view .msg { color: #8b949e; font-size: 13px; padding: 20px; text-align: center; line-height: 1.6; }
+  .line { font: 12px ui-monospace, Consolas, monospace; color: #8b949e; padding: 6px 10px; min-height: 26px; }
+  .hint { padding: 0 16px 16px; color: #8b949e; font-size: 12.5px; line-height: 1.7; }
+  code { background: #161b22; padding: 1px 6px; border-radius: 4px; color: #e6edf3; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MechDog 카메라 2대 실시간</h1>
+  <small>노트북이 카페 Wi-Fi(cafeYarn_3F_2.4G)에 연결돼 있어야 합니다</small>
+</header>
+<main id="grid"></main>
+<div class="hint">
+  영상이 끊기면 3초마다 자동으로 다시 연결합니다. 영상을 클릭하면 전체 화면.
+  카메라 IP가 바뀌면 칸에 새 IP를 입력하고 <b>연결</b>을 누르세요 (이 브라우저에 저장됨).<br>
+  카메라 한 대는 영상 연결을 한 곳에만 줄 수 있습니다. 파이에서 같은 카메라 영상을 받는 동안에는 여기서 끊길 수 있어요.
+</div>
+<script>
+const CAMS = [
+  { key: 'bottom', name: '바닥 카메라 · 라인 (파이 화면)', ip: '192.168.0.2:8080', line: false, path: '/bottom' },
+  // side camera: shown through the Raspberry Pi (mission_pi.py) - the camera serves only ONE stream client
+  { key: 'side',   name: '옆면 카메라 · 파이 검사 화면', ip: '192.168.0.2:8080', line: false, path: '/stream' },
+];
+
+function makeCam(c) {
+  c.ip = localStorage.getItem('cam4_' + c.key) || c.ip;
+  const el = document.createElement('section');
+  el.className = 'cam';
+  el.innerHTML = `
+    <div class="bar">
+      <span class="dot"></span><b>${c.name}</b><span class="state">연결 중…</span>
+      <span class="fill"></span>
+      <input value="${c.ip}" spellcheck="false"><button class="go">연결</button>
+      <button class="open">웹페이지</button>
+    </div>
+    <div class="view"><div class="msg">연결 중…</div></div>
+    <div class="line"></div>`;
+  document.getElementById('grid').appendChild(el);
+  const dot = el.querySelector('.dot'), state = el.querySelector('.state');
+  const view = el.querySelector('.view'), input = el.querySelector('input'), lineEl = el.querySelector('.line');
+  let img = null, retry = null, gen = 0;
+
+  function setState(kind, text) {
+    dot.className = 'dot' + (kind ? ' ' + kind : '');
+    state.textContent = text;
+  }
+
+  function connect() {
+    clearTimeout(retry);
+    const my = ++gen;
+    if (img) { img.src = ''; img.remove(); }
+    view.innerHTML = '';
+    img = new Image();
+    img.alt = c.name;
+    img.onload = () => { if (my === gen) setState('ok', '수신 중 · ' + c.ip); };
+    img.onerror = () => {
+      if (my !== gen) return;
+      setState('bad', '끊김 · 3초 뒤 다시 연결');
+      view.innerHTML = `<div class="msg">${c.ip} 영상을 받을 수 없어요.<br>카메라 전원 / Wi-Fi 확인 (3초 뒤 재시도)</div>`;
+      retry = setTimeout(connect, 3000);
+    };
+    img.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : img.requestFullscreen());
+    img.src = (c.path ? `http://${c.ip}${c.path}` : `http://${c.ip}:81/stream`) + `?t=${Date.now()}`;
+    view.appendChild(img);
+    setState('', '연결 중… ' + c.ip);
+  }
+
+  el.querySelector('.go').onclick = () => {
+    c.ip = input.value.trim();
+    localStorage.setItem('cam4_' + c.key, c.ip);
+    connect();
+  };
+  input.onkeydown = e => { if (e.key === 'Enter') el.querySelector('.go').click(); };
+  el.querySelector('.open').onclick = () => window.open(`http://${c.ip}/`, '_blank');
+
+  if (c.line) {
+    // bottom camera firmware: /line = latest black-line result (JSON). Shown only if the camera answers.
+    setInterval(async () => {
+      try {
+        const r = await fetch(`http://${c.ip}/line`, { cache: 'no-store' });
+        if (!r.ok) throw 0;
+        const t = (await r.text()).trim();
+        lineEl.textContent = '라인 검출: ' + t.slice(0, 160);
+      } catch (e) { lineEl.textContent = ''; }
+    }, 500);
+  }
+  connect();
+}
+
+CAMS.forEach(makeCam);
+</script>
+</body>
+</html>

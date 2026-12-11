@@ -181,12 +181,16 @@ def calibrate(robot, vis, log):
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--port', default=PORT)
+    ap.add_argument('--port', default=PORT if os.name == 'nt' else '/dev/ttyUSB0')
+    ap.add_argument('--source', default=None,
+                    help='camera stream URL; given (or not on Windows) -> no Wi-Fi switching')
     ap.add_argument('--headless', action='store_true')
     ap.add_argument('--calibrate', action='store_true')
     ap.add_argument('--max-minutes', type=float, default=10)
     ap.add_argument('--seconds', type=float, default=0, help='stop session after N s (testing)')
     args = ap.parse_args()
+    if os.name != 'nt' and not os.environ.get('DISPLAY'):
+        args.headless = True          # e.g. over SSH on the Raspberry Pi: no window possible
 
     os.makedirs(os.path.join(HERE, 'logs'), exist_ok=True)
     logf = open(os.path.join(HERE, 'logs', time.strftime('auto_%Y%m%d_%H%M%S.txt')), 'w', encoding='utf-8')
@@ -201,8 +205,14 @@ def main():
     prev_wifi = None
     robot = cam = None
     try:
-        prev_wifi = ensure_camera_wifi(log)
-        cam = Camera(CAMERA_URL)
+        if args.source or os.name != 'nt':
+            # Raspberry Pi / shared Wi-Fi: camera joins the same network, no switching
+            source = args.source or 'http://192.168.0.16:81/stream'
+        else:
+            prev_wifi = ensure_camera_wifi(log)
+            source = CAMERA_URL
+        log(f'Camera: {source}')
+        cam = Camera(source)
         vis = Vision(cam)
         log('Connecting robot...')
         robot = Robot(args.port)

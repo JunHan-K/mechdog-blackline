@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MechDog 카메라 뷰어</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+  header { padding: 10px 16px; background: #161b22; border-bottom: 1px solid #30363d; display: flex;
+           flex-wrap: wrap; align-items: center; gap: 10px; }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #d29922; display: inline-block; }
+  .dot.ok { background: #3fb950; } .dot.bad { background: #f85149; }
+  #status { font-size: 13px; color: #8b949e; }
+  input { background: #0d1117; border: 1px solid #30363d; color: #e6edf3; border-radius: 6px;
+          padding: 6px 8px; font-size: 13px; min-width: 230px; }
+  button { background: #238636; border: 0; color: #fff; border-radius: 6px; padding: 6px 12px;
+           font-size: 13px; cursor: pointer; }
+  button.alt { background: #21262d; border: 1px solid #30363d; }
+  main { display: flex; align-items: center; justify-content: center; padding: 14px; }
+  .stage { position: relative; max-width: 100%; }
+  img#view { max-width: 100%; max-height: 82vh; background: #010409; border: 1px solid #30363d;
+             border-radius: 10px; display: block; min-width: 320px; min-height: 240px; }
+  .hint { padding: 0 16px 16px; color: #8b949e; font-size: 12.5px; line-height: 1.6; }
+  code { background: #161b22; padding: 1px 6px; border-radius: 4px; color: #e6edf3; }
+  ul#tried { font-size: 11px; color: #6e7681; margin: 6px 0 0; padding-left: 18px; max-height: 90px;
+             overflow: auto; }
+  ul#tried li.live { color: #3fb950; } ul#tried li.dead { color: #6e7681; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>MechDog 카메라</h1>
+  <span id="status">후보 주소 탐색 중…</span>
+  <span style="flex:1"></span>
+  <input id="url" placeholder="직접 입력: http://192.168.149.1:81/stream">
+  <button id="go">열기</button>
+  <button id="rescan" class="alt">자동 재탐색</button>
+  <button id="snap" class="alt">스냅샷 저장</button>
+</header>
+
+<main>
+  <div class="stage">
+    <img id="view" alt="카메라 영상">
+  </div>
+</main>
+
+<div class="hint">
+  영상이 안 보이면: ① 작업표시줄 Wi-Fi에서 <code>MechDog-FQ</code>에 연결(비번 <code>12345678</code>),
+  "인터넷 없음 — 연결 유지" 선택. ② 이 페이지는 아래 후보 주소를 자동으로 시도합니다.
+  맞는 주소를 알면 위 칸에 직접 넣고 <b>열기</b>.
+  <ul id="tried"></ul>
+</div>
+
+<script>
+// Candidate MJPEG stream URLs for Hiwonder ESP32-S3 cam / MechDog mainboard AP.
+// The one that loads first wins. Add yours to the front if you know it.
+const CANDIDATES = [
+  "http://172.30.1.97:81/stream",       // STA mode: camera joined KT_GiGA_D720, DHCP IP (may change on reboot)
+  "http://192.168.5.1:81/stream",       // AP-mode fallback (HW_ESP32S3CAM) if it can't join the router
+  "http://192.168.5.1/",                // camera status page
+  "http://192.168.149.1:81/stream",
+  "http://192.168.149.1:8080/?action=stream",
+  "http://192.168.149.1/stream",
+  "http://192.168.4.1:81/stream",
+  "http://192.168.4.1/stream",
+  "http://192.168.1.1:81/stream",
+  "http://192.168.234.1:81/stream",
+];
+
+const view = document.getElementById('view');
+const statusEl = document.getElementById('status');
+const dot = document.getElementById('dot');
+const triedEl = document.getElementById('tried');
+let probing = false, liveUrl = null;
+
+function setStatus(t, cls) { statusEl.textContent = t; dot.className = 'dot' + (cls ? ' ' + cls : ''); }
+
+function show(url) {
+  liveUrl = url;
+  setStatus('연결됨: ' + url, 'ok');
+  // cache-bust so a reconnect reloads the stream
+  view.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+}
+
+// Try one URL: an MJPEG stream makes <img> fire onload; a dead host fires onerror (usually within timeout).
+function tryUrl(url, timeoutMs) {
+  return new Promise(resolve => {
+    const probe = new Image();
+    let done = false;
+    const finish = ok => { if (!done) { done = true; probe.src = ''; resolve(ok); } };
+    probe.onload = () => finish(true);
+    probe.onerror = () => finish(false);
+    setTimeout(() => finish(false), timeoutMs);
+    probe.src = url + (url.includes('?') ? '&' : '?') + 'probe=' + Date.now();
+  });
+}
+
+async function rescan() {
+  if (probing) return;
+  probing = true; liveUrl = null;
+  setStatus('후보 주소 탐색 중…', '');
+  triedEl.innerHTML = '';
+  for (const url of CANDIDATES) {
+    const li = document.createElement('li');
+    li.textContent = url + ' …';
+    triedEl.appendChild(li);
+    const ok = await tryUrl(url, 3500);
+    li.textContent = url + (ok ? '  ← 연결됨' : '  (응답 없음)');
+    li.className = ok ? 'live' : 'dead';
+    if (ok) { show(url); probing = false; return; }
+  }
+  setStatus('카메라를 못 찾음. Wi-Fi가 MechDog-FQ인지 확인하거나 주소를 직접 넣으세요.', 'bad');
+  probing = false;
+}
+
+view.onerror = () => { if (liveUrl) setStatus('영상 끊김 — 재연결 중… (' + liveUrl + ')', 'bad'); };
+view.onload = () => { if (liveUrl) setStatus('연결됨: ' + liveUrl, 'ok'); };
+
+document.getElementById('go').onclick = () => {
+  const u = document.getElementById('url').value.trim();
+  if (u) show(u);
+};
+document.getElementById('url').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('go').click(); });
+document.getElementById('rescan').onclick = rescan;
+document.getElementById('snap').onclick = () => {
+  const c = document.createElement('canvas');
+  c.width = view.naturalWidth || 320; c.height = view.naturalHeight || 240;
+  try {
+    c.getContext('2d').drawImage(view, 0, 0, c.width, c.height);
+    const a = document.createElement('a');
+    a.download = 'cam_' + Date.now() + '.png'; a.href = c.toDataURL('image/png'); a.click();
+  } catch (e) { alert('스냅샷 실패(교차출처 제한). 스트림이 떠 있을 때만 됩니다.'); }
+};
+
+// auto-reconnect if the stream stalls
+setInterval(() => { if (liveUrl && !probing) view.src = liveUrl + (liveUrl.includes('?') ? '&' : '?') + 't=' + Date.now(); },
+            15000);
+
+rescan();
+</script>
+</body>
+</html>
