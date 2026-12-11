@@ -128,7 +128,7 @@ python3 mission_pi.py --mission hazard  # sort | hazard | vest | off
 ## 폴더 구조
 
 ```
-mechdog-blackline/
+robotdog-field-training/
 ├── mission_pi.py            # [Pi5] 통합 시연: 라인 + 보호구/바리게이트/품질 + 웹UI + 로봇 피드백
 ├── line_follow_auto.py      # [PC] 자율 라인 주행 메인 (비례 조향, 커브 감속, 라인 소실 복구)
 ├── linevision.py            # 테이프 검출 (밝기+색 엣지, 그림자/조명 기울기에 강함)
