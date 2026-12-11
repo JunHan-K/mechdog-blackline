@@ -11,3 +11,21 @@ cam_bssid.txt
 hazard_bg.png
 # Per-camera colour calibration of vest_check.py (keys v/t + s)
 vest_config.json
+firmware/backup/
+firmware/mechdog_cam/build/
+firmware/mechdog_cam/build_side/
+# Per-camera background snapshot for sort_check.py (regenerated with 'b')
+sort_bg.png
+sort_bg_*.png
+# Dated manual config backups
+sort_config_*.json
+# Presentation masters live at repo root; the showcase deck is kept under docs/ instead
+/*.pdf
+# Earbud inspection: photos, training runs, trained model, rule setup (per camera / jig)
+dataset/
+runs/
+models/buds.pt
+buds_config.json
+buds_ref.png
+buds_empty.png
+*.pt
