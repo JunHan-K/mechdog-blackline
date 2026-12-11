@@ -20,15 +20,20 @@ class BoardError(RuntimeError):
 
 class Board:
     def __init__(self, port='COM9', baud=115200, log_path=None):
-        s = serial.Serial()
-        s.port = port
-        s.baudrate = baud
-        s.timeout = 0.05
-        s.write_timeout = 2
-        # Keep DTR/RTS released before open -> avoids the auto-reset circuit on most ESP32 boards.
-        s.dtr = False
-        s.rts = False
-        s.open()
+        if '://' in port:
+            # e.g. socket://127.0.0.1:7000 = tools/serial_bridge.py on the Raspberry Pi
+            # (keeps the USB port open, so connecting does not reset the robot)
+            s = serial.serial_for_url(port, timeout=0.05, write_timeout=2)
+        else:
+            s = serial.Serial()
+            s.port = port
+            s.baudrate = baud
+            s.timeout = 0.05
+            s.write_timeout = 2
+            # Keep DTR/RTS released before open -> avoids the auto-reset circuit on most ESP32 boards.
+            s.dtr = False
+            s.rts = False
+            s.open()
         self.s = s
         self.log = open(log_path, 'ab') if log_path else None
         self.malloc_errors = 0

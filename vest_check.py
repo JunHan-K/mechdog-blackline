@@ -154,7 +154,12 @@ def evaluate(frame, cfg, use_zones=False):
     if cfg['check_closed']:          # off by default: vests with dark centre panels look 'open'
         ck['closed'] = closed
 
-    # the wearer's face = a face centred over the vest, just above it (a held-up photo may also show the\n    # real person behind it -> do not just take the biggest face). No such face -> judge by the vest only.\n    above = [f for f in faces if x <= f[0] + f[2] / 2 <= x + w and f[1] + 0.5 * f[3] <= y <= f[1] + 2.5 * f[3]]\n    res['face'] = above[0] if above else res['face']\n    if above:\n        ck['wide'] = w >= 1.6 * above[0][2]
+    # the wearer's face = a face centred over the vest, just above it (a held-up photo may also show the
+    # real person behind it -> do not just take the biggest face). No such face -> judge by the vest only.
+    above = [f for f in faces if x <= f[0] + f[2] / 2 <= x + w and f[1] + 0.5 * f[3] <= y <= f[1] + 2.5 * f[3]]
+    res['face'] = above[0] if above else res['face']
+    if above:
+        ck['wide'] = w >= 1.6 * above[0][2]
 
     if use_zones:
         tag_masks = {n: color_mask(hsv, r) for n, r in cfg['tools'].items()}
